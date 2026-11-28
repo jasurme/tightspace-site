@@ -22,6 +22,8 @@ document.querySelectorAll("[data-modifier-key]").forEach(element => { element.te
 
 const dialog = document.querySelector("[data-search-dialog]"), openButton = document.querySelector("[data-search-open]"), closeButton = dialog?.querySelector("[data-search-close]"), input = dialog?.querySelector("[data-search-input]"), results = dialog?.querySelector("[data-search-results]"), status = dialog?.querySelector("[data-search-status]");
 let visibleItems = [...SITE_ITEMS], activeIndex = 0, restoreFocus = null;
+const siteBase = new URL("../", import.meta.url);
+const siteUrl = route => new URL(route.slice(1), siteBase);
 
 function setActiveResult(index) {
   const options = [...results.querySelectorAll('[role="option"]')];
@@ -38,7 +40,7 @@ function renderResults(query = "") {
   for (const [group, items] of groupedItems) {
     const section = document.createElement("section"), heading = document.createElement("h2"), list = document.createElement("div");
     section.className = "search-group"; heading.className = "search-group-title"; heading.textContent = group; list.setAttribute("role", "presentation"); section.append(heading, list);
-    items.forEach(item => { const link = document.createElement("a"); link.id = `search-result-${item.id}`; link.className = "search-result"; link.href = item.url; link.setAttribute("role", "option"); link.setAttribute("aria-selected", "false"); link.tabIndex = -1; link.textContent = item.title; list.append(link); });
+    items.forEach(item => { const link = document.createElement("a"); link.id = `search-result-${item.id}`; link.className = "search-result"; link.href = siteUrl(item.url).href; link.setAttribute("role", "option"); link.setAttribute("aria-selected", "false"); link.tabIndex = -1; link.textContent = item.title; list.append(link); });
     results.append(section);
   }
   status.textContent = `${visibleItems.length} result${visibleItems.length === 1 ? "" : "s"} found`; setActiveResult(0);
@@ -66,7 +68,7 @@ input?.addEventListener("keydown", event => {
   if (event.isComposing) return;
   if (event.key === "ArrowDown") { event.preventDefault(); setActiveResult(activeIndex + 1); }
   else if (event.key === "ArrowUp") { event.preventDefault(); setActiveResult(activeIndex - 1); }
-  else if (event.key === "Enter" && activeIndex >= 0) { event.preventDefault(); window.location.assign(visibleItems[activeIndex].url); }
+  else if (event.key === "Enter" && activeIndex >= 0) { event.preventDefault(); window.location.assign(siteUrl(visibleItems[activeIndex].url)); }
 });
 dialog?.addEventListener("keydown", event => {
   if (event.key === "Escape") { event.preventDefault(); closeSearch(); return; }

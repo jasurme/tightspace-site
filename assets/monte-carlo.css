@@ -15,35 +15,26 @@
 .course :is(h2,h3,h4) { line-height: 1.18; letter-spacing: -.025em; }
 .course-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; margin: 1.4rem 0; color: var(--muted); font-size: .83rem; }
 .course-crumb a { display: inline-flex; align-items: center; min-height: 44px; }
-.course-hero, .lesson-hero { border-block: 1px solid var(--border); color: var(--ink); }
-.course-hero { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(285px,1fr); gap: clamp(22px,5vw,72px); align-items: center; padding: clamp(28px,5vw,62px); border: 1px solid var(--border); border-radius: 18px; background: var(--paper); }
 .course-kicker { margin: 0 0 1rem; color: var(--violet); font: 700 .78rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
 .course h1 { max-width: 20ch; font: 650 clamp(40px,6.6vw,83px)/.99 var(--serif); letter-spacing: -.055em; }
-.course h1 em { color: var(--violet); font-weight: inherit; }
 .course-subtitle { max-width: 64ch; margin: 1.13rem 0; color: var(--muted); font-size: clamp(1rem,2.2vw,1.28rem); }
 .course-button, .course button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .5rem .88rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; font-weight: 650; font-size: .88rem; text-decoration: none; }
 .course .course-primary { background: var(--violet); border-color: var(--violet); color: var(--paper); }
 .course :is(.course-button, button):hover { text-decoration: underline; }
 .course button:disabled { opacity: .58; cursor: default; text-decoration: none; }
-.course-actions, .lab-actions { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; }
-.course-actions { margin-top: 1.55rem; }
-.course-art { display: block; width: 100%; height: auto; border-radius: 11px; }
-.course-art-frame { margin: 0; }
-.course-art-frame figcaption { margin-top: .7rem; color: var(--muted); font-size: .78rem; }
-.course-curriculum { margin-top: clamp(35px,7vw,80px); }
-.course-curriculum > header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 1.2rem; }
-.course-curriculum h2 { margin: 0; font: 660 clamp(2rem,4vw,3.5rem)/1.05 var(--serif); }
-.course-curriculum > header p { margin: 0; color: var(--muted); font-size: .9rem; }
-.curriculum-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .78rem; margin: 0; padding: 0; list-style: none; }
-.curriculum-list a { display: grid; grid-template-columns: 2.2rem minmax(0,1fr) auto; gap: .75rem; align-items: start; height: 100%; padding: .95rem 1rem; border: 1px solid var(--border); border-radius: 9px; background: var(--paper); color: var(--ink); text-decoration: none; }
-.curriculum-list a:hover { border-color: var(--violet); }
-.curriculum-list a:hover strong { text-decoration: underline; }
-.course-number { color: var(--violet); font: 700 .85rem/1.8 var(--mono); }
-.curriculum-list strong { display: block; line-height: 1.35; }
-.curriculum-list small { display: block; margin-top: .28rem; color: var(--muted); font-size: .85rem; line-height: 1.45; }
-.course-resources { margin-top: 2.7rem; padding-block: 1.25rem; border-top: 1px solid var(--border); color: var(--muted); font-size: .93rem; }
-.course-resources h2 { margin-top: 0; color: var(--text); }
-.lesson-hero { margin-bottom: 2.1rem; padding: clamp(24px,5vw,52px) 0 clamp(22px,4vw,40px); }
+.course-overview { max-width: 740px; }
+.course-overview-header h1 { max-width: none; font-size: clamp(34px, 5vw, 52px); letter-spacing: -.04em; line-height: 1.08; }
+.course-overview-header p { margin: .75rem 0 0; max-width: 60ch; color: var(--muted); }
+.course-curriculum { margin-top: 1.6rem; }
+.course-curriculum h2 { margin: 0 0 .25rem; font-size: 1.2rem; }
+.curriculum-list { margin: 0; padding: 0 0 0 2rem; list-style: decimal-leading-zero; }
+.curriculum-list li { border-bottom: 1px solid var(--line); }
+.curriculum-list li::marker { color: var(--muted); font: .8rem var(--mono); }
+.curriculum-list a { display: block; min-height: 44px; padding: .57rem .25rem; font-size: 1rem; line-height: 1.4; }
+.curriculum-list a:hover { color: var(--violet); }
+.course-resources { margin-top: 1.5rem; color: var(--muted); font-size: .88rem; }
+.course-resources p { margin: .5rem 0; }
+.lesson-hero { border-block: 1px solid var(--border); color: var(--ink); margin-bottom: 2.1rem; padding: clamp(24px,5vw,52px) 0 clamp(22px,4vw,40px); }
 .lesson-hero h1 { max-width: 24ch; font-size: clamp(38px,5.8vw,72px); }
 .lesson-hero .course-subtitle { margin-bottom: 1.35rem; }
 .course-progress { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: 4px; max-width: 460px; }
@@ -94,7 +85,7 @@
 .lab-controls input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 0; height: 36px; accent-color: var(--violet); }
 .lab-controls :is(input[type="text"],select) { grid-column: 1 / -1; width: 100%; min-height: 44px; padding: .33rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
 .lab-controls output { color: var(--violet); font-family: var(--mono); font-variant-numeric: tabular-nums; }
-.lab-actions { margin-top: .9rem; }
+.lab-actions { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; margin-top: .9rem; }
 .lab-results { margin-top: 1rem; }
 .lab-results:empty { display: none; }
 .lab .table-scroll { background: var(--surface); }
@@ -144,11 +135,6 @@
   .lesson-toc { position: static; grid-column: 1; max-height: none; border: 1px solid var(--border); border-radius: 8px; }
   .lesson-toc ol { columns: 2; }
   .lesson-toc li { break-inside: avoid; }
-}
-@media (max-width: 690px) {
-  .course-hero, .curriculum-list { grid-template-columns: minmax(0,1fr); }
-  .course-hero { gap: 1.25rem; padding: 1.25rem; }
-  .course-art-frame { max-width: 485px; }
 }
 @media (max-width: 420px) { .lesson-toc ol { columns: 1; } .course th, .course td { padding-inline: .5rem; } }
 .course [hidden] { display: none !important; }

@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Estimate values for state–action pairs and see how the policy combines them into state values.">
+  <link rel="canonical" href="https://tightspace.xyz/posts/monte-carlo/action-values/">
+  <title>Monte Carlo action-value prediction — Tightspace</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css">
+  <script>try{const t=localStorage.getItem("tightspace-theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch{document.documentElement.dataset.theme=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}</script><script type="module" src="/assets/site.js"></script>
+  <link rel="stylesheet" href="/assets/monte-carlo.css">
+  <script type="module" src="/assets/monte-carlo.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header"><div class="header-inner"><nav class="primary-nav" aria-label="Primary"><a class="nav-link" href="/">About</a><a class="nav-link" href="/posts/" aria-current="page">Posts</a></nav><div class="header-tools"><span class="shortcut" aria-hidden="true"><kbd data-modifier-key>⌘</kbd><kbd>K</kbd></span><button class="icon-button" type="button" data-search-open aria-label="Search site" aria-haspopup="dialog" aria-controls="site-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.3 4.3"/></svg></button><button class="icon-button" type="button" data-theme-toggle aria-label="Switch color mode"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.2A8.5 8.5 0 0 1 8.8 3.8 8.5 8.5 0 1 0 20.2 15.2Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button></div></div></header>
+  <main id="main-content" class="course" data-course-lesson="7">
+<nav class="course-crumb" aria-label="Breadcrumb"><a href="/posts/">Posts</a><span aria-hidden="true">/</span><a href="/posts/monte-carlo/">Monte Carlo prediction</a></nav><header class="lesson-hero"><p class="course-kicker">Lesson 07 / 10</p><h1>Monte Carlo action-value prediction</h1><p class="course-subtitle">Estimate values for state–action pairs and see how the policy combines them into state values.</p><div class="course-progress" aria-hidden="true"><span class="is-covered"></span><span class="is-covered"></span><span class="is-covered"></span><span class="is-covered"></span><span class="is-covered"></span><span class="is-covered"></span><span class="is-covered"></span><span></span><span></span><span></span></div></header><div class="lesson-layout"><nav class="lesson-toc" aria-label="Lesson sections"><details open><summary>On this page</summary><ol><li data-required-checkpoints="0"><a href="#why-do-we-need-action-value-functions">1. Why do we need action-value functions?</a></li><li data-required-checkpoints="0"><a href="#state-value-vs-action-value-function">2. State-value vs. action-value function</a></li><li data-required-checkpoints="0"><a href="#mathematical-relationship-between-v-and-q">3. Mathematical relationship between V and Q</a></li><li data-required-checkpoints="1" hidden><a href="#why-q-is-particularly-important-in-model-free-rl">4. Why Q is particularly important in model-free RL</a></li><li data-required-checkpoints="1" hidden><a href="#monte-carlo-action-value-estimation">5. Monte Carlo action-value estimation</a></li><li data-required-checkpoints="1" hidden><a href="#step-by-step-numerical-example">6. Step-by-step numerical example</a></li><li data-required-checkpoints="1" hidden><a href="#first-visit-and-every-visit-action-value-prediction">7. First-Visit and Every-Visit action-value prediction</a></li><li data-required-checkpoints="1" hidden><a href="#incremental-monte-carlo-action-value-prediction">8. Incremental Monte Carlo action-value prediction</a></li><li data-required-checkpoints="1" hidden><a href="#the-exploration-problem">9. The exploration problem</a></li><li data-required-checkpoints="1" hidden><a href="#complete-monte-carlo-action-value-prediction-algorithm">10. Complete Monte Carlo action-value prediction algorithm</a></li><li data-required-checkpoints="1" hidden><a href="#python-implementation-from-scratch">11. Python implementation from scratch</a></li><li data-required-checkpoints="1" hidden><a href="#interactive-action-value-learning-experiment">12. Interactive action-value learning experiment</a></li><li data-required-checkpoints="2" hidden><a href="#action-value-prediction-vs-action-value-control">13. Action-value prediction vs. action-value control</a></li><li data-required-checkpoints="2" hidden><a href="#practice-exercise">14. Practice exercise</a></li><li data-required-checkpoints="2" hidden><a href="#knowledge-assessment">15. Knowledge assessment</a></li><li data-required-checkpoints="2" hidden><a href="#key-takeaways">16. Key takeaways</a></li></ol></details></nav>
+<article class="lesson-content">
+<div data-lesson-panel>
+<p>Until now, we have focused on estimating the state-value function:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">V_\pi(s)</annotation></semantics></math></div>
+<p>However, knowing how valuable a state is does not necessarily tell the agent which action it should take in that state.</p>
+<p>For that, we need the <strong>action-value function</strong>:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">Q_\pi(s,a)</annotation></semantics></math></div>
+<p>In this lesson, we will learn how to estimate action values using Monte Carlo methods without knowing the environment model.</p>
+<h2 id="why-do-we-need-action-value-functions">1. Why do we need action-value functions?</h2>
+<p>Imagine a robot standing at a junction with three possible actions: move left, move forward, or move right.</p>
+<figure class="course-figure"><ol class="flow"><li><span>Junction</span></li><li><span>Left</span></li><li><span>Q = 3</span></li></ol><ol class="flow"><li><span>Junction</span></li><li><span>Forward</span></li><li><span>Q = 9</span></li></ol><ol class="flow"><li><span>Junction</span></li><li><span>Right</span></li><li><span>Q = −2</span></li></ol><figcaption>At this junction, the action choice changes the expected return.</figcaption></figure>
+<p>Suppose we already know:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">V_\pi(s)=5</annotation></semantics></math></div>
+<p>What does this tell us?</p>
+<p>It tells us that the expected return from this state, when following policy <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi></mrow><annotation encoding="application/x-tex">\pi</annotation></semantics></math>, is 5.</p>
+<p>But it does not directly tell us the expected return of taking each individual action.</p>
+<p>For that, we need:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mtext>left</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">Q_\pi(s,\text{left})=3</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mtext>forward</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">Q_\pi(s,\text{forward})=9</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mtext>right</mtext><mo stretchy="false">)</mo><mo>=</mo><mo>−</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">Q_\pi(s,\text{right})=-2</annotation></semantics></math></div>
+<p>Now the agent has much more useful information about its available actions.</p>
+<h2 id="state-value-vs-action-value-function">2. State-value vs. action-value function</h2>
+<h3>2.1 State-value function</h3>
+<p>Recall the definition:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi mathvariant="double-struck">E</mi><mi>π</mi></msub><mo stretchy="false">[</mo><msub><mi>G</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>S</mi><mi>t</mi></msub><mo>=</mo><mi>s</mi><mo stretchy="false">]</mo></mrow></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">\boxed{
+V_\pi(s)=\mathbb E_\pi[G_t\mid S_t=s]
+}</annotation></semantics></math></div>
+<p>This answers the question:</p>
+<p><strong>What is the expected return if I start in state </strong><strong><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi></mrow><annotation encoding="application/x-tex">s</annotation></semantics></math></strong><strong> and follow policy </strong><strong><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi></mrow><annotation encoding="application/x-tex">\pi</annotation></semantics></math></strong><strong>?</strong></p>
+<p>The policy determines which action we take, including the first action.</p>
+<h3>2.2 Action-value function</h3>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi mathvariant="double-struck">E</mi><mi>π</mi></msub><mo stretchy="false">[</mo><msub><mi>G</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>S</mi><mi>t</mi></msub><mo>=</mo><mi>s</mi><mo separator="true">,</mo><msub><mi>A</mi><mi>t</mi></msub><mo>=</mo><mi>a</mi><mo stretchy="false">]</mo></mrow></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">\boxed{
+Q_\pi(s,a)=
+\mathbb E_\pi[G_t\mid S_t=s,A_t=a]
+}</annotation></semantics></math></div>
+<p>This answers a slightly different question:</p>
+<p><strong>What is the expected return if I start in state </strong><strong><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi></mrow><annotation encoding="application/x-tex">s</annotation></semantics></math></strong><strong>, take a specific action </strong><strong><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi></mrow><annotation encoding="application/x-tex">a</annotation></semantics></math></strong><strong>, and subsequently follow policy </strong><strong><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi></mrow><annotation encoding="application/x-tex">\pi</annotation></semantics></math></strong><strong>?</strong></p>
+<p><strong>State-value function</strong></p>
+<figure class="course-figure"><ol class="flow"><li><span>State s</span></li><li><span>First action from π</span></li><li><span>Remain with π</span></li><li><span>Return</span></li></ol><figcaption>For a state value, the policy chooses from the first action onward.</figcaption></figure>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi mathvariant="double-struck">E</mi><mi>π</mi></msub><mo stretchy="false">[</mo><msub><mi>G</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>S</mi><mi>t</mi></msub><mo>=</mo><mi>s</mi><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">V_\pi(s)=\mathbb E_\pi[G_t\mid S_t=s]</annotation></semantics></math></div>
+<p><strong>Action-value function</strong></p>
+<figure class="course-figure"><ol class="flow"><li><span>State s</span></li><li><span>Take action a</span></li><li><span>Then follow π</span></li><li><span>Return</span></li></ol><figcaption>For an action value, the first action is specified.</figcaption></figure>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi mathvariant="double-struck">E</mi><mi>π</mi></msub><mo stretchy="false">[</mo><msub><mi>G</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>S</mi><mi>t</mi></msub><mo>=</mo><mi>s</mi><mo separator="true">,</mo><msub><mi>A</mi><mi>t</mi></msub><mo>=</mo><mi>a</mi><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">Q_\pi(s,a)=\mathbb E_\pi[G_t\mid S_t=s,A_t=a]</annotation></semantics></math></div>
+<p>The only fundamental difference is that the action-value function additionally conditions on the first action.</p>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table for 2. State-value vs. action-value function"><table><thead><tr><th scope="col">Property</th><th scope="col">State-value function</th><th scope="col">Action-value function</th></tr></thead><tbody><tr><td>Notation</td><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">V_\pi(s)</annotation></semantics></math></td><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">Q_\pi(s,a)</annotation></semantics></math></td></tr><tr><td>Input</td><td>State</td><td>State and action</td></tr><tr><td>First action</td><td>Determined by policy</td><td>Specified action</td></tr><tr><td>Output</td><td>Expected return</td><td>Expected return</td></tr><tr><td>What we evaluate</td><td>State</td><td>State-action pair</td></tr><tr><td>Number of values in a tabular problem</td><td>One per state</td><td>One per available state-action pair</td></tr></tbody></table></div>
+<h2 id="mathematical-relationship-between-v-and-q">3. Mathematical relationship between V and Q</h2>
+<p>The state-value function is the weighted average of action values, where the weights are the probabilities of taking each action under policy <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi></mrow><annotation encoding="application/x-tex">\pi</annotation></semantics></math>.</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><munder><mo>∑</mo><mi>a</mi></munder><mi>π</mi><mo stretchy="false">(</mo><mi>a</mi><mo>∣</mo><mi>s</mi><mo stretchy="false">)</mo><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">\boxed{
+V_\pi(s)=\sum_a\pi(a\mid s)Q_\pi(s,a)
+}</annotation></semantics></math></div>
+<p>Suppose we have the following policy and action values.</p>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table for 3. Mathematical relationship between V and Q"><table><thead><tr><th scope="col">Action</th><th scope="col">Policy probability</th><th scope="col">Action value</th></tr></thead><tbody><tr><td>Left</td><td>0.2</td><td>3</td></tr><tr><td>Forward</td><td>0.7</td><td>9</td></tr><tr><td>Right</td><td>0.1</td><td>−2</td></tr></tbody></table></div>
+<p>Then:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mn>0.2</mn><mo stretchy="false">(</mo><mn>3</mn><mo stretchy="false">)</mo><mo>+</mo><mn>0.7</mn><mo stretchy="false">(</mo><mn>9</mn><mo stretchy="false">)</mo><mo>+</mo><mn>0.1</mn><mo stretchy="false">(</mo><mo>−</mo><mn>2</mn><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">V_\pi(s)=0.2(3)+0.7(9)+0.1(-2)</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>=</mo><mn>0.6</mn><mo>+</mo><mn>6.3</mn><mo>−</mo><mn>0.2</mn></mrow><annotation encoding="application/x-tex">=0.6+6.3-0.2</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mn>6.7</mn></mrow></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">\boxed{V_\pi(s)=6.7}</annotation></semantics></math></div>
+<h3>Interactive relationship between policy, V and Q</h3>
+<p>Change the policy probabilities below to understand how the value of the state depends on the actions selected by the policy. For this illustration, we hold the action values fixed.</p>
+<section class="lab" data-lab="policy" aria-label="Combine action values using a policy"><form><div class="lab-controls"><label>Probability of forward <output data-value="forward">70%</output><input type="range" name="forward" min="0" max="1" step="0.05" value="0.7" data-percent></label><label>Probability of left <output data-value="left">20%</output><input type="range" name="left" min="0" max="0.3" step="0.05" value="0.2" data-percent></label></div></form><div class="lab-results"></div><p class="lab-status" role="status"></p><noscript><p>Enable JavaScript to run this experiment.</p></noscript></section>
+<p>Notice that <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">V_\pi(s)</annotation></semantics></math> is not necessarily equal to the maximum action value.</p>
+<p>For a general policy:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><munder><mo>∑</mo><mi>a</mi></munder><mi>π</mi><mo stretchy="false">(</mo><mi>a</mi><mo>∣</mo><mi>s</mi><mo stretchy="false">)</mo><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">V_\pi(s)=\sum_a\pi(a\mid s)Q_\pi(s,a)</annotation></semantics></math></div>
+<p>For a greedy policy with respect to the action values being considered, the weighted average becomes their maximum.</p>
+<p>Also remember that in a real sequential environment, changing the policy can change the action values themselves because future actions are affected.</p>
+<section class="checkpoint" id="checkpoint-1" aria-labelledby="checkpoint-1-title"><h3 id="checkpoint-1-title">Explain what changes when a policy changes</h3><form data-checkpoint><p class="checkpoint-intro">Checkpoint 1 of 2. Respond to continue. Your response is ungraded.</p><label for="checkpoint-1-response">In the fixed-Q experiment, suppose the policy moves probability from forward to left. Explain what happens to the state value and why the action values in this experiment stay fixed.</label><textarea id="checkpoint-1-response" name="response" required maxlength="6000" rows="3"></textarea><button class="course-primary" type="submit" disabled>Continue to the next section <span aria-hidden="true">→</span></button></form><p class="checkpoint-complete" hidden>Checkpoint completed.</p><noscript><p>Enable JavaScript to continue past this checkpoint.</p></noscript></section>
+</div>
+<div data-lesson-panel hidden>
+<h2 id="why-q-is-particularly-important-in-model-free-rl">4. Why Q is particularly important in model-free RL</h2>
+<p>Suppose we only know the state-value function.</p>
+<p>In a model-based approach, we could calculate action values using:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo>=</mo><munder><mo>∑</mo><msup><mi>s</mi><mo lspace="0em" mathvariant="normal" rspace="0em">′</mo></msup></munder><mi>P</mi><mo stretchy="false">(</mo><msup><mi>s</mi><mo lspace="0em" mathvariant="normal" rspace="0em">′</mo></msup><mo>∣</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mrow><mo fence="true">[</mo><mi>R</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo separator="true">,</mo><msup><mi>s</mi><mo lspace="0em" mathvariant="normal" rspace="0em">′</mo></msup><mo stretchy="false">)</mo><mo>+</mo><mi>γ</mi><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><msup><mi>s</mi><mo lspace="0em" mathvariant="normal" rspace="0em">′</mo></msup><mo stretchy="false">)</mo><mo fence="true">]</mo></mrow></mrow><annotation encoding="application/x-tex">Q_\pi(s,a)=
+\sum_{s'}P(s'\mid s,a)
+\left[R(s,a,s')+\gamma V_\pi(s')\right]</annotation></semantics></math></div>
+<p>But notice what this equation requires:</p>
+<ul><li>Transition probabilities <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false">(</mo><msup><mi>s</mi><mo lspace="0em" mathvariant="normal" rspace="0em">′</mo></msup><mo>∣</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">P(s'\mid s,a)</annotation></semantics></math>.</li><li>Expected rewards <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo separator="true">,</mo><msup><mi>s</mi><mo lspace="0em" mathvariant="normal" rspace="0em">′</mo></msup><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">R(s,a,s')</annotation></semantics></math>.</li><li>Next-state values <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><msup><mi>s</mi><mo lspace="0em" mathvariant="normal" rspace="0em">′</mo></msup><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">V_\pi(s')</annotation></semantics></math>.</li></ul>
+<p>In model-free RL, we do not necessarily have access to the first two.</p>
+<p>Therefore, instead of calculating action values using an environment model, we can <strong>learn action values directly from experience.</strong></p>
+<p><strong>Model-based</strong></p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><msup><mi>s</mi><mo lspace="0em" mathvariant="normal" rspace="0em">′</mo></msup><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">V_\pi(s')</annotation></semantics></math></p>
+<p>State values</p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo separator="true">,</mo><mi>R</mi></mrow><annotation encoding="application/x-tex">P, R</annotation></semantics></math></p>
+<p>Environment model</p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">Q_\pi(s,a)</annotation></semantics></math></p>
+<p><strong>Model-free MC</strong></p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mi>t</mi></msub><mo separator="true">,</mo><msub><mi>A</mi><mi>t</mi></msub><mo separator="true">,</mo><msub><mi>G</mi><mi>t</mi></msub></mrow><annotation encoding="application/x-tex">S_t,A_t,G_t</annotation></semantics></math></p>
+<p>Observed experience</p>
+<p>Average returns</p>
+<p>For each state-action pair</p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">Q_\pi(s,a)</annotation></semantics></math></p>
+<p>This is one of the main reasons action-value functions are fundamental to model-free reinforcement learning.</p>
+<h2 id="monte-carlo-action-value-estimation">5. Monte Carlo action-value estimation</h2>
+<p>The fundamental idea remains the same as state-value estimation.</p>
+<p>For state values, we average the observed returns from a state:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover accent="true"><mi>V</mi><mo>^</mo></mover><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mrow><mi>N</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo></mrow></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mrow><mi>N</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo></mrow></munderover><msup><mi>G</mi><mrow><mo stretchy="false">(</mo><mi>i</mi><mo stretchy="false">)</mo></mrow></msup><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\hat V_\pi(s)=\frac{1}{N(s)}
+\sum_{i=1}^{N(s)}G^{(i)}(s)</annotation></semantics></math></div>
+<p>For action values, we average the observed returns from a particular state-action pair:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mrow><msub><mover accent="true"><mi>Q</mi><mo>^</mo></mover><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mrow><mi>N</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mrow><mi>N</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow></munderover><msup><mi>G</mi><mrow><mo stretchy="false">(</mo><mi>i</mi><mo stretchy="false">)</mo></mrow></msup><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">\boxed{
+\hat Q_\pi(s,a)=
+\frac{1}{N(s,a)}
+\sum_{i=1}^{N(s,a)}G^{(i)}(s,a)
+}</annotation></semantics></math></div>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table for 5. Monte Carlo action-value estimation"><table><thead><tr><th scope="col">Symbol</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi></mrow><annotation encoding="application/x-tex">s</annotation></semantics></math></td><td>State</td></tr><tr><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi></mrow><annotation encoding="application/x-tex">a</annotation></semantics></math></td><td>Action taken in that state</td></tr><tr><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">N(s,a)</annotation></semantics></math></td><td>Number of collected return samples for that state-action pair</td></tr><tr><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>G</mi><mrow><mo stretchy="false">(</mo><mi>i</mi><mo stretchy="false">)</mo></mrow></msup><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">G^{(i)}(s,a)</annotation></semantics></math></td><td>Observed return following that state-action pair</td></tr><tr><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover accent="true"><mi>Q</mi><mo>^</mo></mover><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\hat Q_\pi(s,a)</annotation></semantics></math></td><td>Estimated action value</td></tr></tbody></table></div>
+<p>The return calculation itself does not change.</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>G</mi><mi>t</mi></msub><mo>=</mo><msub><mi>R</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>+</mo><mi>γ</mi><msub><mi>G</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">G_t=R_{t+1}+\gamma G_{t+1}</annotation></semantics></math></div>
+<p>What changes is how we categorize and store the return.</p>
+<p>Previously:</p>
+<figure class="code-block"><figcaption>Python<button type="button" hidden>Copy code</button></figcaption><pre tabindex="0" aria-label="Python code"><code>returns[state].append(G)</code></pre></figure>
+<p>Now:</p>
+<figure class="code-block"><figcaption>Python<button type="button" hidden>Copy code</button></figcaption><pre tabindex="0" aria-label="Python code"><code>returns[(state, action)].append(G)</code></pre></figure>
+<p>This simple modification allows us to learn much more detailed information about the environment.</p>
+<h2 id="step-by-step-numerical-example">6. Step-by-step numerical example</h2>
+<p>Imagine a robot operating in a laboratory.</p>
+<p>We have three states:</p>
+<ul><li><strong>A</strong><strong>:</strong> Robot at the starting location.</li><li><strong>B</strong><strong>:</strong> Robot at the analyzer.</li><li><strong>T</strong><strong>:</strong> Terminal state.</li></ul>
+<p>At state A, the robot can either advance or wait. At state B, it can deliver the specimen.</p>
+<p>Sometimes advancing fails, and the robot remains in state A.</p>
+<p>Assume a fixed policy <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi></mrow><annotation encoding="application/x-tex">\pi</annotation></semantics></math> and:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\gamma=1</annotation></semantics></math></div>
+<p>We will initially use First-Visit Monte Carlo for state-action pairs.</p>
+<h3>Episode 1</h3>
+<p>Calculate the returns:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>G</mi><mn>1</mn></msub><mo>=</mo><mn>10</mn></mrow><annotation encoding="application/x-tex">G_1=10</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>G</mi><mn>0</mn></msub><mo>=</mo><mo>−</mo><mn>1</mn><mo>+</mo><mn>10</mn><mo>=</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">G_0=-1+10=9</annotation></semantics></math></div>
+<p>Associate each return with its corresponding state-action pair.</p>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table for 6. Step-by-step numerical example"><table><thead><tr><th scope="col">State</th><th scope="col">Action</th><th scope="col">Observed return</th></tr></thead><tbody><tr><td>A</td><td>Advance</td><td>9</td></tr><tr><td>B</td><td>Deliver</td><td>10</td></tr></tbody></table></div>
+<p>Our initial action-value estimates are:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">Q(A,\text{advance})=9</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>B</mi><mo separator="true">,</mo><mtext>deliver</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>10</mn></mrow><annotation encoding="application/x-tex">Q(B,\text{deliver})=10</annotation></semantics></math></div>
+<p>We have not yet observed the action wait, so its value is unknown.</p>
+<h3>Episode 2</h3>
+<p>Calculate the returns backward:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>G</mi><mn>2</mn></msub><mo>=</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">G_2=8</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>G</mi><mn>1</mn></msub><mo>=</mo><mo>−</mo><mn>1</mn><mo>+</mo><mn>8</mn><mo>=</mo><mn>7</mn></mrow><annotation encoding="application/x-tex">G_1=-1+8=7</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>G</mi><mn>0</mn></msub><mo>=</mo><mo>−</mo><mn>2</mn><mo>+</mo><mn>7</mn><mo>=</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">G_0=-2+7=5</annotation></semantics></math></div>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table for 6. Step-by-step numerical example"><table><thead><tr><th scope="col">Time step</th><th scope="col">State</th><th scope="col">Action</th><th scope="col">Return</th></tr></thead><tbody><tr><td>0</td><td>A</td><td>Wait</td><td>5</td></tr><tr><td>1</td><td>A</td><td>Advance</td><td>7</td></tr><tr><td>2</td><td>B</td><td>Deliver</td><td>8</td></tr></tbody></table></div>
+<p>Notice something extremely important.</p>
+<p>State A appears twice, but the actions are different.</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>wait</mtext><mo stretchy="false">)</mo><mo mathvariant="normal">≠</mo><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(A,\text{wait})\neq(A,\text{advance})</annotation></semantics></math></div>
+<p>Therefore, both are first visits to their respective state-action pairs. We collect both samples.</p>
+<p>Update the values:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mn>9</mn><mo>+</mo><mn>7</mn></mrow><mn>2</mn></mfrac><mo>=</mo><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mn>8</mn></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">Q(A,\text{advance})=\frac{9+7}{2}
+=\boxed{8}</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>wait</mtext><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>5</mn><mn>1</mn></mfrac><mo>=</mo><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mn>5</mn></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">Q(A,\text{wait})=\frac{5}{1}
+=\boxed{5}</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>B</mi><mo separator="true">,</mo><mtext>deliver</mtext><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mn>10</mn><mo>+</mo><mn>8</mn></mrow><mn>2</mn></mfrac><mo>=</mo><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mn>9</mn></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">Q(B,\text{deliver})=\frac{10+8}{2}
+=\boxed{9}</annotation></semantics></math></div>
+<h3>Episode 3</h3>
+<p>This time, the robot attempts to advance but fails on its first attempt.</p>
+<p>Calculate the returns:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>G</mi><mn>2</mn></msub><mo>=</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">G_2=6</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>G</mi><mn>1</mn></msub><mo>=</mo><mo>−</mo><mn>1</mn><mo>+</mo><mn>6</mn><mo>=</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">G_1=-1+6=5</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>G</mi><mn>0</mn></msub><mo>=</mo><mo>−</mo><mn>1</mn><mo>+</mo><mn>5</mn><mo>=</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">G_0=-1+5=4</annotation></semantics></math></div>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table for 6. Step-by-step numerical example"><table><thead><tr><th scope="col">Time step</th><th scope="col">State-action pair</th><th scope="col">Return</th><th scope="col">First visit?</th></tr></thead><tbody><tr><td>0</td><td>(A, Advance)</td><td>4</td><td>Yes</td></tr><tr><td>1</td><td>(A, Advance)</td><td>5</td><td>No</td></tr><tr><td>2</td><td>(B, Deliver)</td><td>6</td><td>Yes</td></tr></tbody></table></div>
+<p>Since we are using First-Visit MC, we skip the separate sample of 5.</p>
+<p>Update the action values:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mn>9</mn><mo>+</mo><mn>7</mn><mo>+</mo><mn>4</mn></mrow><mn>3</mn></mfrac></mrow><annotation encoding="application/x-tex">Q(A,\text{advance})=
+\frac{9+7+4}{3}</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo><mo>≈</mo><mn>6.67</mn></mrow></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">\boxed{Q(A,\text{advance})\approx6.67}</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>B</mi><mo separator="true">,</mo><mtext>deliver</mtext><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mn>10</mn><mo>+</mo><mn>8</mn><mo>+</mo><mn>6</mn></mrow><mn>3</mn></mfrac></mrow><annotation encoding="application/x-tex">Q(B,\text{deliver})=
+\frac{10+8+6}{3}</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>B</mi><mo separator="true">,</mo><mtext>deliver</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>8</mn></mrow></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">\boxed{Q(B,\text{deliver})=8}</annotation></semantics></math></div>
+<p>The value of waiting remains unchanged because we did not observe it in this episode.</p>
+<h3>Final Q-table</h3>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table for 6. Step-by-step numerical example"><table><thead><tr><th scope="col">State</th><th scope="col">Advance</th><th scope="col">Wait</th><th scope="col">Deliver</th></tr></thead><tbody><tr><td><strong>A</strong></td><td>6.67</td><td>5.00</td><td>—</td></tr><tr><td><strong>B</strong></td><td>—</td><td>—</td><td>8.00</td></tr></tbody></table></div>
+<p>Each cell represents an estimated action value Q(s,a). A dash indicates an unavailable action in this example.</p>
+<p>We have successfully estimated action values without knowing any transition probabilities.</p>
+<h2 id="first-visit-and-every-visit-action-value-prediction">7. First-Visit and Every-Visit action-value prediction</h2>
+<p>This is similar to what we learned in Parts 4 and 5.</p>
+<p>However, we now check repeated <strong>state-action pairs</strong>, not just repeated states.</p>
+<p><strong>Example episode</strong></p>
+<p><strong>T</strong></p>
+<p><strong>First-Visit MC</strong></p>
+<p><strong>Every-Visit MC</strong></p>
+<p>For the pair <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>left</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(A,\text{left})</annotation></semantics></math>:</p>
+<p>First-Visit MC:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>left</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>7</mn></mrow><annotation encoding="application/x-tex">Q(A,\text{left})=7</annotation></semantics></math></div>
+<p>Every-Visit MC:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>left</mtext><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mn>7</mn><mo>+</mo><mn>9</mn></mrow><mn>2</mn></mfrac><mo>=</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">Q(A,\text{left})=\frac{7+9}{2}=8</annotation></semantics></math></div>
+<p>For <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>right</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(A,\text{right})</annotation></semantics></math>, both methods produce:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>right</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">Q(A,\text{right})=8</annotation></semantics></math></div>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table for 7. First-Visit and Every-Visit action-value prediction"><table><thead><tr><th scope="col">Situation</th><th scope="col">First-Visit MC</th><th scope="col">Every-Visit MC</th></tr></thead><tbody><tr><td>Same state, different action</td><td>Collect both</td><td>Collect both</td></tr><tr><td>Same state, same action</td><td>Collect first only</td><td>Collect all</td></tr><tr><td>Same action, different state</td><td>Collect both</td><td>Collect both</td></tr></tbody></table></div>
+<p>The unit of learning is now the <strong>state-action pair</strong>.</p>
+<h2 id="incremental-monte-carlo-action-value-prediction">8. Incremental Monte Carlo action-value prediction</h2>
+<p>Recall the incremental update equation from Part 6:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>V</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>←</mo><mi>V</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>+</mo><mi>α</mi><mo stretchy="false">[</mo><msub><mi>G</mi><mi>t</mi></msub><mo>−</mo><mi>V</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">V(s)\leftarrow V(s)+\alpha[G_t-V(s)]</annotation></semantics></math></div>
+<p>We can apply exactly the same principle to action-value functions:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo>←</mo><mi>Q</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo>+</mo><mi>α</mi><mo stretchy="false">[</mo><msub><mi>G</mi><mi>t</mi></msub><mo>−</mo><mi>Q</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo stretchy="false">]</mo></mrow></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">\boxed{
+Q(s,a)\leftarrow Q(s,a)+
+\alpha[G_t-Q(s,a)]
+}</annotation></semantics></math></div>
+<p>For the incremental sample average:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mfrac><mn>1</mn><mrow><mi>N</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow></mfrac></mrow><annotation encoding="application/x-tex">\alpha=\frac{1}{N(s,a)}</annotation></semantics></math></div>
+<p>Suppose we have already observed two returns from the pair <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">(A,\text{advance})</annotation></semantics></math>:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>G</mi><mn>1</mn></msub><mo>=</mo><mn>9</mn><mo separator="true">,</mo><mspace width="2em"></mspace><msub><mi>G</mi><mn>2</mn></msub><mo>=</mo><mn>7</mn></mrow><annotation encoding="application/x-tex">G_1=9,\qquad G_2=7</annotation></semantics></math></div>
+<p>Our current estimate is:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">Q(A,\text{advance})=8</annotation></semantics></math></div>
+<p>Now we observe a third return:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>G</mi><mn>3</mn></msub><mo>=</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">G_3=4</annotation></semantics></math></div>
+<p>Increase the sample count:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">N(A,\text{advance})=3</annotation></semantics></math></div>
+<p>Calculate the learning rate:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mfrac><mn>1</mn><mn>3</mn></mfrac></mrow><annotation encoding="application/x-tex">\alpha=\frac{1}{3}</annotation></semantics></math></div>
+<p>Calculate the prediction error:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>δ</mi><mtext>MC</mtext></msub><mo>=</mo><mn>4</mn><mo>−</mo><mn>8</mn><mo>=</mo><mo>−</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">\delta_{\text{MC}}=4-8=-4</annotation></semantics></math></div>
+<p>Update the action value:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>8</mn><mo>+</mo><mfrac><mn>1</mn><mn>3</mn></mfrac><mo stretchy="false">(</mo><mn>4</mn><mo>−</mo><mn>8</mn><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">Q(A,\text{advance})
+=8+\frac{1}{3}(4-8)</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>=</mo><mn>8</mn><mo>−</mo><mfrac><mn>4</mn><mn>3</mn></mfrac></mrow><annotation encoding="application/x-tex">=8-\frac{4}{3}</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><menclose notation="box"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="false" scriptlevel="0"><mstyle displaystyle="true" scriptlevel="0"><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo><mo>≈</mo><mn>6.67</mn></mrow></mstyle></mstyle></mstyle></menclose></mrow><annotation encoding="application/x-tex">\boxed{Q(A,\text{advance})\approx6.67}</annotation></semantics></math></div>
+<p>This is exactly the same result as:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mrow><mn>9</mn><mo>+</mo><mn>7</mn><mo>+</mo><mn>4</mn></mrow><mn>3</mn></mfrac></mrow><annotation encoding="application/x-tex">\frac{9+7+4}{3}</annotation></semantics></math></div>
+<p>The only difference from incremental state-value prediction is that we maintain a separate value and sample count for every state-action pair.</p>
+<h2 id="the-exploration-problem">9. The exploration problem</h2>
+<p>There is an important challenge in model-free action-value prediction.</p>
+<p><strong>What happens if the policy never selects a particular action?</strong></p>
+<p>Suppose our robot has the following deterministic policy:</p>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table for 9. The exploration problem"><table><thead><tr><th scope="col">Action</th><th scope="col">Probability</th></tr></thead><tbody><tr><td>Left</td><td>0%</td></tr><tr><td>Forward</td><td>100%</td></tr><tr><td>Right</td><td>0%</td></tr></tbody></table></div>
+<p>The robot always moves forward.</p>
+<p>Even after completing 10 million episodes, it will have no direct return samples for the left and right actions in this state.</p>
+<p><strong>Available experience</strong></p>
+<p>We cannot reliably estimate values for unvisited state-action pairs through ordinary tabular Monte Carlo.</p>
+<p>This introduces the concept of <strong>exploration</strong>.</p>
+<p>There are several possible approaches, including exploring starts, stochastic policies with sufficient action coverage, and collecting experience under a different behavior policy.</p>
+<p>The last approach leads to off-policy learning, which we will study in Part 8.</p>
+<h3>What about <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ϵ</mi></mrow><annotation encoding="application/x-tex">\epsilon</annotation></semantics></math>-greedy exploration?</h3>
+<p>An <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ϵ</mi></mrow><annotation encoding="application/x-tex">\epsilon</annotation></semantics></math>-greedy policy sometimes takes random actions instead of always selecting the currently best action.</p>
+<p>For three available actions:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ϵ</mi><mo>=</mo><mn>0.3</mn></mrow><annotation encoding="application/x-tex">\epsilon=0.3</annotation></semantics></math></div>
+<p>The policy selects greedily with probability 0.7 and selects uniformly among all three actions with probability 0.3.</p>
+<p>Therefore, assuming a unique greedy action:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false">(</mo><mtext>greedy action</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>0.7</mn><mo>+</mo><mfrac><mn>0.3</mn><mn>3</mn></mfrac><mo>=</mo><mn>0.8</mn></mrow><annotation encoding="application/x-tex">P(\text{greedy action})
+=0.7+\frac{0.3}{3}=0.8</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false">(</mo><mtext>each other action</mtext><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>0.3</mn><mn>3</mn></mfrac><mo>=</mo><mn>0.1</mn></mrow><annotation encoding="application/x-tex">P(\text{each other action})=\frac{0.3}{3}=0.1</annotation></semantics></math></div>
+<section class="lab" data-lab="coverage" aria-label="Estimate coverage for a nongreedy action over 100 independent visits"><form><div class="lab-controls"><label>Exploration ε <output data-value="epsilon">30%</output><input type="range" name="epsilon" min="0" max="1" step="0.05" value="0.3" data-percent></label><label>Visits to the state <output data-value="episodes">100</output><input type="range" name="episodes" min="1" max="100" step="1" value="100"></label></div></form><div class="lab-results"></div><p class="lab-status" role="status"></p><noscript><p>Enable JavaScript to run this experiment.</p></noscript></section>
+<p>However, be careful: if we change the policy to an <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ϵ</mi></mrow><annotation encoding="application/x-tex">\epsilon</annotation></semantics></math>-greedy policy and collect returns under it, ordinary on-policy Monte Carlo evaluates that exploratory policy, not the original deterministic policy.</p>
+<p>This distinction will become particularly important in the next lesson.</p>
+<h2 id="complete-monte-carlo-action-value-prediction-algorithm">10. Complete Monte Carlo action-value prediction algorithm</h2>
+<p>Repeat over many episodes while keeping the policy fixed.</p>
+<p>Notice that we are still performing prediction. We have not introduced a policy improvement step.</p>
+<h2 id="python-implementation-from-scratch">11. Python implementation from scratch</h2>
+<p>Let&#x27;s implement incremental First-Visit Monte Carlo for action-value prediction using our previous three episodes.</p>
+<figure class="code-block"><figcaption>Python<button type="button" hidden>Copy code</button></figcaption><pre tabindex="0" aria-label="Python code"><code>from collections import defaultdict
+
+episodes = [
+    [
+        (&quot;A&quot;, &quot;advance&quot;, -1),
+        (&quot;B&quot;, &quot;deliver&quot;, 10)
+    ],
+    [
+        (&quot;A&quot;, &quot;wait&quot;, -2),
+        (&quot;A&quot;, &quot;advance&quot;, -1),
+        (&quot;B&quot;, &quot;deliver&quot;, 8)
+    ],
+    [
+        (&quot;A&quot;, &quot;advance&quot;, -1),
+        (&quot;A&quot;, &quot;advance&quot;, -1),
+        (&quot;B&quot;, &quot;deliver&quot;, 6)
+    ]
+]
+
+gamma = 1.0
+
+Q = defaultdict(float)
+N = defaultdict(int)
+
+for episode in episodes:
+
+    # Record the first occurrence of each pair
+    first_visit = {}
+
+    for t, (state, action, reward) in enumerate(episode):
+
+        pair = (state, action)
+
+        if pair not in first_visit:
+            first_visit[pair] = t
+
+    G = 0
+
+    # Calculate returns backward
+    for t in reversed(range(len(episode))):
+
+        state, action, reward = episode[t]
+
+        G = reward + gamma * G
+
+        pair = (state, action)
+
+        # First-visit condition
+        if first_visit[pair] == t:
+
+            N[pair] += 1
+
+            alpha = 1 / N[pair]
+
+            Q[pair] += alpha * (G - Q[pair])
+
+for pair, value in Q.items():
+    print(pair, round(value, 3))</code></pre></figure>
+<p>Expected output:</p>
+<figure class="code-block"><figcaption>Example<button type="button" hidden>Copy code</button></figcaption><pre tabindex="0" aria-label="Example code"><code>(&#x27;B&#x27;, &#x27;deliver&#x27;) 8.0
+(&#x27;A&#x27;, &#x27;advance&#x27;) 6.667
+(&#x27;A&#x27;, &#x27;wait&#x27;) 5.0</code></pre></figure>
+<h3>Understanding the important lines</h3>
+<figure class="code-block"><figcaption>Python<button type="button" hidden>Copy code</button></figcaption><pre tabindex="0" aria-label="Python code"><code>pair = (state, action)</code></pre></figure>
+<p>This creates the key representing a specific state-action pair.</p>
+<figure class="code-block"><figcaption>Python<button type="button" hidden>Copy code</button></figcaption><pre tabindex="0" aria-label="Python code"><code>N[pair] += 1</code></pre></figure>
+<p>This counts the number of eligible return samples collected for that pair.</p>
+<figure class="code-block"><figcaption>Python<button type="button" hidden>Copy code</button></figcaption><pre tabindex="0" aria-label="Python code"><code>Q[pair] += alpha * (G - Q[pair])</code></pre></figure>
+<p>This updates the estimated action value toward the observed return.</p>
+<p>To implement Every-Visit Monte Carlo, simply remove the first-visit condition and update the action value at every occurrence.</p>
+<h2 id="interactive-action-value-learning-experiment">12. Interactive action-value learning experiment</h2>
+<p>Process our episodes one at a time and switch between First-Visit and Every-Visit MC.</p>
+<section class="lab" data-lab="visits" aria-label="Explore return samples"><form><div class="lab-controls"><input type="hidden" name="kind" value="actions"><label>Discount factor γ <output data-value="gamma">1</output><input type="range" name="gamma" min="0" max="1" step="0.05" value="1"></label><label>Visit rule<select name="mode"><option value="first">First visit</option><option value="every">Every visit</option></select></label></div><div class="lab-actions"><button type="button" data-action="step" data-label="Process episode">Process episode</button><button type="button" data-action="reset" data-label="Reset">Reset</button></div></form><div class="lab-results"></div><p class="lab-status" role="status"></p><noscript><p>Enable JavaScript to run this experiment.</p></noscript></section>
+<p>Pay particular attention to Episode 2, where the same state occurs with different actions, and Episode 3, where the same state-action pair occurs twice.</p>
+<section class="checkpoint" id="checkpoint-2" aria-labelledby="checkpoint-2-title"><h3 id="checkpoint-2-title">Predict which returns share an estimate</h3><form data-checkpoint><p class="checkpoint-intro">Checkpoint 2 of 2. Respond to continue. Your response is ungraded.</p><fieldset><legend>One episode first visits (A, wait), then (A, advance), then (A, wait) again. Under first-visit action-value prediction, which visits provide samples?</legend><label><input type="radio" name="prediction" value="1" required><span>The first wait and the first advance</span></label><label><input type="radio" name="prediction" value="2" required><span>Only the first wait</span></label><label><input type="radio" name="prediction" value="3" required><span>All three visits</span></label></fieldset><button class="course-primary" type="submit" disabled>Continue to the next section <span aria-hidden="true">→</span></button></form><p class="checkpoint-complete" hidden>Checkpoint completed.</p><noscript><p>Enable JavaScript to continue past this checkpoint.</p></noscript></section>
+</div>
+<div data-lesson-panel hidden>
+<h2 id="action-value-prediction-vs-action-value-control">13. Action-value prediction vs. action-value control</h2>
+<p>We have estimated:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>6.67</mn></mrow><annotation encoding="application/x-tex">Q(A,\text{advance})=6.67</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>wait</mtext><mo stretchy="false">)</mo><mo>=</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">Q(A,\text{wait})=5</annotation></semantics></math></div>
+<p>Naturally, we might want the robot to choose advance because it has the higher estimated value.</p>
+<p>Mathematically:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>a</mi><mo>∗</mo></msup><mo>=</mo><mi>arg</mi><mo>⁡</mo><munder><mrow><mi>max</mi><mo>⁡</mo></mrow><mi>a</mi></munder><mi>Q</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">a^*=\arg\max_a Q(s,a)</annotation></semantics></math></div>
+<p>But this introduces a different objective: <strong>policy improvement</strong>.</p>
+<p><strong>Given policy π</strong></p>
+<p>Generate experience</p>
+<p><strong>Monte Carlo prediction</strong></p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">Q_\pi(s,a)</annotation></semantics></math></p>
+<p>Evaluate the current policy</p>
+<p>Prediction ends here. Control continues below.</p>
+<p><strong>Policy improvement</strong></p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>π</mi><mo lspace="0em" mathvariant="normal" rspace="0em">′</mo></msup><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mi>arg</mi><mo>⁡</mo><msub><mrow><mi>max</mi><mo>⁡</mo></mrow><mi>a</mi></msub><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\pi'(s)=\arg\max_a Q_\pi(s,a)</annotation></semantics></math></p>
+<p>Choose actions with higher estimated values</p>
+<p>Evaluate the improved policy again.</p>
+<p>This repeated process of policy evaluation and policy improvement is the foundation of Monte Carlo Control.</p>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table for 13. Action-value prediction vs. action-value control"><table><thead><tr><th scope="col">Prediction</th><th scope="col">Control</th></tr></thead><tbody><tr><td>Evaluate the current policy</td><td>Improve the policy</td></tr><tr><td>Estimate <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">Q_\pi(s,a)</annotation></semantics></math></td><td>Seek <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>Q</mi><mo>∗</mo></msup><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">Q^*(s,a)</annotation></semantics></math> and an optimal policy</td></tr><tr><td>Policy remains fixed</td><td>Policy changes</td></tr><tr><td>Learn expected returns</td><td>Learn better decisions</td></tr></tbody></table></div>
+<p>For now, our focus remains on prediction.</p>
+<h2 id="practice-exercise">14. Practice exercise</h2>
+<p>Assume:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\gamma=0.5</annotation></semantics></math></div>
+<p>The agent generates the following episodes.</p>
+<figure class="course-figure"><ol class="flow"><li><span>A · Advance / -1</span></li><li><span>A · Wait / +0</span></li><li><span>A · Advance / +8</span></li><li><span>Terminal</span></li></ol><ol class="flow"><li><span>A · Wait / -1</span></li><li><span>A · Advance / +6</span></li><li><span>Terminal</span></li></ol><figcaption>Rewards follow the listed state and action.</figcaption></figure>
+<p>Calculate all returns and estimate:</p>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>advance</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">Q_\pi(A,\text{advance})</annotation></semantics></math></div>
+<div class="equation"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>A</mi><mo separator="true">,</mo><mtext>wait</mtext><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">Q_\pi(A,\text{wait})</annotation></semantics></math></div>
+<p>Compare the first-visit and every-visit estimates.</p><details class="solution"><summary>Reveal solution</summary><p>Episode one returns 1, 4, and 8. Episode two returns 2 and 6. First-visit averages for (A, advance) and (A, wait) are 3.5 and 3. Every-visit averages are 5 and 3.</p></details>
+<h2 id="knowledge-assessment">15. Knowledge assessment</h2>
+<form class="quiz" aria-label="Optional knowledge review"><p>This review is optional.</p><fieldset data-correct="2"><legend>1. What does Qπ(s,a) represent?</legend><label><input type="radio" name="q1" value="1" required><span>The immediate reward for taking action a</span></label><label><input type="radio" name="q1" value="2" required><span>The expected return after taking action a in state s and subsequently following π</span></label><label><input type="radio" name="q1" value="3" required><span>The probability of selecting action a</span></label><p data-answer-result hidden></p></fieldset>
+<fieldset data-correct="2"><legend>2. A state appears twice in an episode with two different actions. How many pairs does First-Visit action-value MC collect?</legend><label><input type="radio" name="q2" value="1" required><span>One</span></label><label><input type="radio" name="q2" value="2" required><span>Two</span></label><label><input type="radio" name="q2" value="3" required><span>Zero</span></label><p data-answer-result hidden></p></fieldset>
+<fieldset data-correct="2"><legend>3. What is the relationship between V and Q?</legend><label><input type="radio" name="q3" value="1" required><span>V is always the maximum Q</span></label><label><input type="radio" name="q3" value="2" required><span>V is the policy-weighted average of Q values</span></label><label><input type="radio" name="q3" value="3" required><span>V is always equal to the immediate reward</span></label><p data-answer-result hidden></p></fieldset>
+<fieldset data-correct="2"><legend>4. If Q(s,a) = 6, G = 10 and α = 0.5, what is the updated Q value?</legend><label><input type="radio" name="q4" value="1" required><span>7</span></label><label><input type="radio" name="q4" value="2" required><span>8</span></label><label><input type="radio" name="q4" value="3" required><span>10</span></label><p data-answer-result hidden></p></fieldset>
+<fieldset data-correct="2"><legend>5. Can ordinary tabular MC reliably estimate an action that the agent never takes?</legend><label><input type="radio" name="q5" value="1" required><span>Yes, after enough episodes</span></label><label><input type="radio" name="q5" value="2" required><span>No, it requires relevant experience</span></label><p data-answer-result hidden></p></fieldset>
+<fieldset data-correct="2"><legend>6. Does Monte Carlo action-value prediction use bootstrapping?</legend><label><input type="radio" name="q6" value="1" required><span>Yes</span></label><label><input type="radio" name="q6" value="2" required><span>No</span></label><p data-answer-result hidden></p></fieldset>
+<fieldset data-correct="2"><legend>7. Does estimating Qπ automatically mean we have found the optimal policy?</legend><label><input type="radio" name="q7" value="1" required><span>Yes</span></label><label><input type="radio" name="q7" value="2" required><span>No</span></label><p data-answer-result hidden></p></fieldset><button type="submit" disabled>Check answers</button><p class="quiz-score" role="status">0 of 7 answered</p></form>
+<h2 id="key-takeaways">16. Key takeaways</h2>
+<p>These are the fundamental equations you should remember.</p>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table for 16. Key takeaways"><table><thead><tr><th scope="col">Concept</th><th scope="col">Equation</th></tr></thead><tbody><tr><td>State-value function</td><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi mathvariant="double-struck">E</mi><mi>π</mi></msub><mo stretchy="false">[</mo><msub><mi>G</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>S</mi><mi>t</mi></msub><mo>=</mo><mi>s</mi><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">V_\pi(s)=\mathbb E_\pi[G_t\mid S_t=s]</annotation></semantics></math></td></tr><tr><td>Action-value function</td><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi mathvariant="double-struck">E</mi><mi>π</mi></msub><mo stretchy="false">[</mo><msub><mi>G</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>S</mi><mi>t</mi></msub><mo>=</mo><mi>s</mi><mo separator="true">,</mo><msub><mi>A</mi><mi>t</mi></msub><mo>=</mo><mi>a</mi><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">Q_\pi(s,a)=\mathbb E_\pi[G_t\mid S_t=s,A_t=a]</annotation></semantics></math></td></tr><tr><td>Relationship between V and Q</td><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>V</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mo>∑</mo><mi>a</mi></msub><mi>π</mi><mo stretchy="false">(</mo><mi>a</mi><mo>∣</mo><mi>s</mi><mo stretchy="false">)</mo><msub><mi>Q</mi><mi>π</mi></msub><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">V_\pi(s)=\sum_a\pi(a\mid s)Q_\pi(s,a)</annotation></semantics></math></td></tr><tr><td>MC action-value estimate</td><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mrow><mi>N</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow></mfrac><msub><mo>∑</mo><mi>i</mi></msub><msup><mi>G</mi><mrow><mo stretchy="false">(</mo><mi>i</mi><mo stretchy="false">)</mo></mrow></msup></mrow><annotation encoding="application/x-tex">Q(s,a)=\frac{1}{N(s,a)}\sum_i G^{(i)}</annotation></semantics></math></td></tr><tr><td>Incremental update</td><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo>←</mo><mi>Q</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo>+</mo><mi>α</mi><mo stretchy="false">[</mo><msub><mi>G</mi><mi>t</mi></msub><mo>−</mo><mi>Q</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo><mo stretchy="false">]</mo></mrow><annotation encoding="application/x-tex">Q(s,a)\leftarrow Q(s,a)+\alpha[G_t-Q(s,a)]</annotation></semantics></math></td></tr><tr><td>Sample-average learning rate</td><td><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mn>1</mn><mi mathvariant="normal">/</mi><mi>N</mi><mo stretchy="false">(</mo><mi>s</mi><mo separator="true">,</mo><mi>a</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">\alpha=1/N(s,a)</annotation></semantics></math></td></tr></tbody></table></div>
+<p>The most important conceptual difference is:</p>
+<p><strong>State-value Monte Carlo averages returns from the same state. Action-value Monte Carlo averages returns from the same state-action pair.</strong></p>
+<p>Everything else—the return calculation, first-visit and every-visit conditions, incremental averaging, and absence of bootstrapping—follows the same fundamental principles.</p>
+<p><strong>Next: Part 8 — On-Policy and Off-Policy Monte Carlo.</strong></p>
+<p>This will be one of our most mathematically interesting lessons. We will explore how an agent can learn about one policy while following a completely different policy, introducing target policies, behavior policies, importance sampling ratios, and ordinary versus weighted importance sampling.</p>
+<nav class="lesson-nav" aria-label="Adjacent lessons"><a class="course-button" rel="prev" href="/posts/monte-carlo/incremental-updates/"><span aria-hidden="true">←</span> Incremental Monte Carlo</a><a class="course-button course-primary" rel="next" href="/posts/monte-carlo/off-policy/">On-policy and off-policy Monte Carlo <span aria-hidden="true">→</span></a></nav><p class="lesson-end"><a href="/posts/monte-carlo/">View all 10 lessons</a></p>
+</div>
+</article>
+</div>
+  </main>
+  <dialog class="search-dialog" id="site-search" data-search-dialog aria-labelledby="search-title"><div class="search-shell"><div class="search-bar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.3 4.3"/></svg><label class="visually-hidden" id="search-title" for="site-search-input">Search site</label><input class="search-input" id="site-search-input" data-search-input type="search" placeholder="Type to start searching" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="site-search-results"><button class="icon-button search-close" type="button" data-search-close aria-label="Close search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="search-results" id="site-search-results" data-search-results role="listbox" aria-label="Search results"></div><div class="search-footer" aria-hidden="true"><span class="search-hint"><kbd>↵</kbd> select</span><span class="search-hint"><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span class="search-hint"><kbd>esc</kbd> close</span></div><p class="visually-hidden" data-search-status aria-live="polite"></p></div></dialog>
+</body>
+</html>
